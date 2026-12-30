@@ -304,7 +304,8 @@ class App:
                 self.install_button.pack_forget()
             else:
                 self.install_button.pack(side="left", padx=12)
-        self.bell.configure(fg=RED if self.update else TEXT, text="\U0001F514 1" if self.update else "\U0001F514")
+        if not self.busy:
+            self.bell.configure(fg=RED if self.update else TEXT, text="\U0001F514 1" if self.update else "\U0001F514")
         self.root.after(50, self.refresh)
 
     def refresh_qr(self):
