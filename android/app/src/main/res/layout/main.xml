@@ -1,51 +1,74 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F1318"
-    android:orientation="horizontal">
-    <androidx.camera.view.PreviewView
-        android:id="@+id/preview"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
-    <LinearLayout
-        android:layout_width="220dp"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:padding="16dp">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Jhalak"
-            android:textColor="#FFB454"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Only for Growyourbrand.in"
-            android:textColor="#A6B1BD" />
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingVertical="12dp"
-            android:textColor="#F2F5F8" />
-        <Button
-            android:id="@+id/scan"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Scan laptop QR" />
-        <Button
-            android:id="@+id/flip"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Switch camera" />
-        <Button
-            android:id="@+id/stop"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Disconnect" />
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout style="@style/Wide" android:gravity="center_vertical">
+        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/icon" android:contentDescription="Jhalak" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:text="Jhalak" android:textColor="#FFB454" android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="Only for Growyourbrand.in" android:textColor="#A6B1BD" android:textSize="12sp" />
+        <Button android:id="@+id/bell" android:layout_width="64dp" android:layout_height="48dp" android:text="🔔" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/welcome" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <LinearLayout style="@style/Wide" android:orientation="vertical" android:paddingTop="24dp">
+                <TextView style="@style/Wide" android:textAppearance="@style/Title" android:text="Set up your laptop first" />
+                <TextView style="@style/Wide" android:textAppearance="@style/Muted" android:text="Jhalak also needs its Windows app. Send the download link to your laptop and install it there." />
+                <TextView android:id="@+id/link" style="@style/Wide" android:textColor="#F2F5F8" android:textIsSelectable="true" android:paddingVertical="8dp" />
+                <Button android:id="@+id/share" style="@style/Wide" android:text="Send to my laptop" />
+                <Button android:id="@+id/copy" style="@style/Wide" android:text="Copy link" />
+            </LinearLayout>
+        </ScrollView>
+        <Button android:id="@+id/haveIt" style="@style/Wide" android:text="I have it, start scanning" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/home" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/Title" android:text="Scan your laptop" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ek scan, aur aap live" android:textColor="#FFB454" android:textSize="18sp" android:paddingTop="8dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/Muted" android:gravity="center"
+            android:text="Point at the QR code on your screen.\nSame Wi-Fi, or USB cable with USB tethering on." />
+        <Button android:id="@+id/scan" style="@style/Wide" android:text="Scan laptop QR" />
+        <Button android:id="@+id/help" style="@style/Wide" android:text="Get the Windows app" />
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/live" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+        <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent" android:layout_height="match_parent" />
+            <TextView android:id="@+id/card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
+                android:layout_margin="10dp" android:background="#FF9933" android:padding="10dp" android:textColor="#14112A" android:textStyle="bold" />
+            <TextView android:id="@+id/brbCover" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#14112A"
+                android:gravity="center" android:text="Be right back" android:textColor="#FFB454" android:textSize="28sp" android:textStyle="bold" />
+        </FrameLayout>
+        <ScrollView android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <LinearLayout style="@style/Wide" android:orientation="vertical">
+                <TextView android:id="@+id/status" style="@style/Wide" android:textColor="#3DDC97" android:paddingVertical="8dp" />
+                <LinearLayout style="@style/Wide">
+                    <Button android:id="@+id/front" style="@style/Half" android:text="Front camera" />
+                    <Button android:id="@+id/back" style="@style/Half" android:text="Back camera" />
+                </LinearLayout>
+                <LinearLayout style="@style/Wide">
+                    <ToggleButton android:id="@+id/torch" style="@style/Half" android:textOn="Torch on" android:textOff="Torch" />
+                    <ToggleButton android:id="@+id/mirror" style="@style/Half" android:textOn="Mirror on" android:textOff="Mirror" />
+                </LinearLayout>
+                <LinearLayout style="@style/Wide">
+                    <ToggleButton android:id="@+id/framing" style="@style/Half" android:textOn="Auto-framing on" android:textOff="Auto-framing" />
+                    <ToggleButton android:id="@+id/touch" style="@style/Half" android:textOn="Touch-up on" android:textOff="Touch-up" />
+                </LinearLayout>
+                <LinearLayout style="@style/Wide">
+                    <ToggleButton android:id="@+id/brb" style="@style/Half" android:textOn="I am back" android:textOff="Be right back" />
+                    <Button android:id="@+id/edit" style="@style/Half" android:text="Edit overlay" />
+                </LinearLayout>
+                <TextView style="@style/Wide" android:textColor="#A6B1BD" android:text="Zoom" />
+                <SeekBar android:id="@+id/zoom" style="@style/Wide" android:max="100" />
+                <TextView style="@style/Wide" android:textColor="#A6B1BD" android:text="Lighting" />
+                <SeekBar android:id="@+id/light" style="@style/Wide" android:max="100" android:progress="50" />
+                <Button android:id="@+id/stop" style="@style/Wide" android:text="Disconnect" />
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
 </LinearLayout>

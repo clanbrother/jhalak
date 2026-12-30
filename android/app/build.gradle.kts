@@ -9,8 +9,8 @@ android {
         applicationId = "in.growyourbrand.jhalak"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+        versionName = "1.0." + (System.getenv("BUILD_NUMBER") ?: "0")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

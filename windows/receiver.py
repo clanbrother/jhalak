@@ -1,14 +1,17 @@
-"""Receives camera frames from the Jhalak phone app over the local network.
+"""Talks to the Jhalak phone app over Wi-Fi or USB tethering.
 
-Protocol: the phone sends one line "JHALAK1 <token>\n", the laptop answers
-"OK\n" or "NO\n", then each frame is a 4-byte big-endian length and a JPEG.
+The phone sends "JHALAK2 <token>\n" and the laptop answers "OK\n" or "NO\n".
+Phone to laptop: 1 byte kind (F = JPEG frame, S = settings JSON), 4 byte
+big-endian length, payload. Laptop to phone: one settings JSON object per line.
 """
 import hmac
+import json
 import socket
 import struct
 import threading
 
 MAX_FRAME = 4 * 1024 * 1024
+MAX_SETTINGS = 4096
 HELLO_LIMIT = 200
 
 
@@ -23,16 +26,19 @@ def read_exact(conn, size):
 
 
 class Receiver:
-    def __init__(self, token, on_frame, on_state, port=47800, host="0.0.0.0"):
+    def __init__(self, token, on_frame, on_state, on_settings, greeting, port=47800, host="0.0.0.0"):
         self.token = token
         self.on_frame = on_frame
         self.on_state = on_state
+        self.on_settings = on_settings
+        self.greeting = greeting  # returns the settings a new phone should start with
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.bind((host, port))
         self.server.listen(2)
         self.port = self.server.getsockname()[1]
         self._current = None
         self._lock = threading.Lock()
+        self._send_lock = threading.Lock()
 
     def start(self):
         threading.Thread(target=self._accept, daemon=True).start()
@@ -42,6 +48,20 @@ class Receiver:
         with self._lock:
             if self._current:
                 self._current.close()
+
+    def send(self, settings):
+        with self._lock:
+            conn = self._current
+        if conn:
+            self._write(conn, settings)
+
+    def _write(self, conn, settings):
+        line = (json.dumps(settings) + "\n").encode()
+        try:
+            with self._send_lock:
+                conn.sendall(line)
+        except OSError:
+            pass
 
     def _accept(self):
         while True:
@@ -60,11 +80,12 @@ class Receiver:
                 if len(line) > HELLO_LIMIT:
                     return
                 line.extend(read_exact(conn, 1))
-            expected = f"JHALAK1 {self.token}\n".encode()
+            expected = f"JHALAK2 {self.token}\n".encode()
             if not hmac.compare_digest(bytes(line), expected):
                 conn.sendall(b"NO\n")
                 return
             conn.sendall(b"OK\n")
+            self._write(conn, self.greeting())
             with self._lock:
                 if self._current:  # a newer connection replaces a stale one
                     try:
@@ -75,10 +96,18 @@ class Receiver:
                 mine = True
             self.on_state(True)
             while True:
-                size = struct.unpack(">I", read_exact(conn, 4))[0]
-                if not 0 < size <= MAX_FRAME:
+                kind, size = struct.unpack(">cI", read_exact(conn, 5))
+                limit = {b"F": MAX_FRAME, b"S": MAX_SETTINGS}.get(kind, 0)
+                if not 0 < size <= limit:
                     return
-                self.on_frame(read_exact(conn, size))
+                payload = read_exact(conn, size)
+                if kind == b"F":
+                    self.on_frame(payload)
+                else:
+                    try:
+                        self.on_settings(json.loads(payload))
+                    except (ValueError, RecursionError):
+                        pass
         except (OSError, ConnectionError):
             pass
         finally:
