@@ -1,0 +1,59 @@
+name: Build Jhalak
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle assembleDebug
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk Jhalak.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Jhalak.apk }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r windows/requirements.txt
+      - run: python -m unittest discover -s windows -v
+      - name: Fetch the virtual camera filter at a fixed version and verify it
+        shell: bash
+        run: |
+          mkdir -p windows/vendor && cd windows/vendor
+          base=https://raw.githubusercontent.com/schellingb/UnityCapture/3ed54c325e0ad71afcf4f246c07e5e17b3d7f2d2/Install
+          curl -fsSLO $base/UnityCaptureFilter32.dll
+          curl -fsSLO $base/UnityCaptureFilter64.dll
+          echo "aa3ebdf03dea7f3aab3dd7b724751f49ed71672256b57c6a19aa6809cabf30ba *UnityCaptureFilter32.dll" | sha256sum -c
+          echo "72812f5363d8ecb45632253f8c8c888844b1b62e27616f3c8cc21064ccde25e5 *UnityCaptureFilter64.dll" | sha256sum -c
+      - name: Build Jhalak.exe
+        working-directory: windows
+        run: pyinstaller --onefile --noconsole --name Jhalak --add-data "vendor;vendor" --add-data "UNITYCAPTURE-LICENSE.txt;." jhalak.py
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: windows/dist/Jhalak.exe }
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publish the test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test --yes --cleanup-tag || true
+          gh release create test out/Jhalak.apk out/Jhalak.exe windows/UNITYCAPTURE-LICENSE.txt \
+            --prerelease --target "$GITHUB_SHA" --title "Test build" --notes "Latest test build of Jhalak."

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.gradle/
+build/
+dist/
+*.spec
+local.properties
+windows/vendor/
