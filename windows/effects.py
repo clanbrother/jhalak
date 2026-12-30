@@ -37,9 +37,6 @@ class Studio:
         image = self.fit(np.asarray(frame))
         if settings["framing"]:
             image = self.auto_frame(image)
-        if settings["touch"]:
-            smooth = cv2.bilateralFilter(cv2.resize(image, (640, 360)), 7, 35, 7)
-            image = cv2.addWeighted(cv2.resize(smooth, (WIDTH, HEIGHT)), 0.7, image, 0.3, 0)
         if settings["light"] != 50:
             gamma = 2 ** ((50 - settings["light"]) / 50)  # above 50 brightens
             table = (np.linspace(0, 1, 256) ** gamma * 255).astype(np.uint8)

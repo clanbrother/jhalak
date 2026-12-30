@@ -77,7 +77,7 @@ class EffectsTest(unittest.TestCase):
         return Studio().process(self.frame, {**self.plain, **patch})
 
     def test_every_effect_gives_a_full_frame(self):
-        for patch in ({}, {"framing": True}, {"touch": True}, {"mirror": True}, {"brb": True}, {"overlay": True}):
+        for patch in ({}, {"framing": True}, {"mirror": True}, {"brb": True}, {"overlay": True}):
             self.assertEqual(self.run_with(**patch).shape, (720, 1280, 3), patch)
 
     def test_lighting_brightens_and_darkens(self):

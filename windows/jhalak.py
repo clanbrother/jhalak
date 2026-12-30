@@ -87,8 +87,8 @@ def label(parent, text, size=10, color=TEXT, bg=BG, bold=False, **extra):
 
 
 class App:
-    TOGGLES = [("overlay", "Overlay"), ("brb", "Be right back"), ("framing", "Auto-framing"),
-               ("touch", "Touch-up"), ("mirror", "Mirror"), ("torch", "Torch")]
+    TOGGLES = [("overlay", "Name card"), ("brb", "Be right back"), ("framing", "Auto-framing"),
+               ("mirror", "Mirror video"), ("torch", "Torch")]
 
     def __init__(self, root, folder, port=PORT):
         self.root = root
@@ -97,8 +97,10 @@ class App:
         self.raw = None       # latest frame from the phone
         self.output = None    # latest processed frame, shown here and sent to the meeting
         self.connected = False
+        self.camera_ready = False
         self.camera_message = "Starting camera..."
         self.update = None
+        self.phone_window = None
         self.stop = threading.Event()
         self.receiver = Receiver(self.store.token, self.on_frame, self.on_state, self.on_settings,
                                  self.store.snapshot, port=port)
@@ -120,76 +122,88 @@ class App:
         self.logo = ImageTk.PhotoImage(Image.open(resource("assets/logo.png")).resize((34, 34), Image.LANCZOS))
         root.iconphoto(True, self.logo)
 
-        head = tk.Frame(root, bg=BG, padx=18, pady=10)
+        head = tk.Frame(root, bg=BG, padx=20, pady=12)
         head.pack(fill="x")
         tk.Label(head, image=self.logo, bg=BG).pack(side="left")
-        label(head, "Jhalak", 15, ORANGE, bold=True).pack(side="left", padx=8)
-        label(head, "Only for Growyourbrand.in", 9, MUTED).pack(side="left")
-        self.bell = button(head, "\U0001F514", self.show_updates, font=("Segoe UI Symbol", 12))
+        names = tk.Frame(head, bg=BG, padx=10)
+        names.pack(side="left")
+        label(names, "Jhalak", 14, ORANGE, bold=True).pack(anchor="w")
+        label(names, "Only for Growyourbrand.in", 8, MUTED).pack(anchor="w")
+        more = button(head, "\u22ee", lambda: self.menu.tk_popup(more.winfo_rootx(), more.winfo_rooty() + more.winfo_height()),
+                      bg=BG, font=("Segoe UI", 14))
+        more.pack(side="right")
+        self.bell = button(head, "\U0001F514", self.show_updates, bg=BG, font=("Segoe UI Symbol", 12))
         self.bell.pack(side="right")
         self.status = label(head, "Waiting for phone", 10, MUTED)
-        self.status.pack(side="right", padx=12)
+        self.status.pack(side="right", padx=16)
+        self.menu = tk.Menu(root, tearoff=0)
+        self.menu.add_command(label="Get the phone app", command=self.show_phone_app)
+        self.menu.add_command(label="Check for updates", command=self.show_updates)
+        self.menu.add_separator()
+        self.menu.add_command(label="Remove Jhalak Camera", command=lambda: run_elevated("--remove-camera"))
 
-        self.pair = tk.Frame(root, bg=BG, padx=40, pady=10)
-        left = tk.Frame(self.pair, bg=BG)
-        left.pack(side="left")
-        self.qr_label = tk.Label(left, bg=BG)
-        self.qr_label.pack()
-        right = tk.Frame(self.pair, bg=BG, padx=32)
-        right.pack(side="left", fill="y")
+        foot = tk.Frame(root, bg=PANEL, padx=20, pady=8)
+        foot.pack(side="bottom", fill="x")
+        self.camera_status = label(foot, "", 9, MUTED, PANEL)
+        self.camera_status.pack(side="left")
+        label(foot, f"v{VERSION}", 9, MUTED, PANEL).pack(side="right")
+        self.install_button = button(foot, "Install Jhalak Camera", self.install, bg=BLUE, fg=BG)
+
+        self.pair = tk.Frame(root, bg=BG, padx=48, pady=24)
+        self.qr_label = tk.Label(self.pair, bg=BG)
+        self.qr_label.pack(side="left")
+        right = tk.Frame(self.pair, bg=BG, padx=36)
+        right.pack(side="left")
         label(right, "Scan to connect", 22, bold=True).pack(anchor="w")
-        label(right, "Ek scan, aur aap live", 13, ORANGE).pack(anchor="w", pady=(0, 8))
-        label(right, "1. Open Jhalak on your phone\n2. Point it at this code\n3. Done! Next time it connects by itself\n\n"
-              "Same Wi-Fi, or plug in USB and turn on\nUSB tethering on the phone, then scan again.",
-              10, MUTED, justify="left").pack(anchor="w")
-        box = tk.Frame(right, bg=PANEL, padx=10, pady=10)
-        box.pack(anchor="w", pady=14)
-        self.android_qr = qr_image(ANDROID_URL, 2)
-        tk.Label(box, image=self.android_qr, bg=PANEL).pack(side="left")
-        label(box, "No app on your phone yet?\nScan with the phone camera to\ndownload Jhalak for Android.",
-              9, TEXT, PANEL, justify="left").pack(side="left", padx=10)
+        label(right, "Ek scan, aur aap live", 12, ORANGE).pack(anchor="w", pady=(0, 14))
+        label(right, "1.  Connect phone and laptop to the same Wi-Fi\n2.  Open Jhalak on your phone\n3.  Scan this code",
+              11, TEXT, justify="left").pack(anchor="w")
+        label(right, "No Wi-Fi? Plug in USB and turn on USB tethering.", 9, MUTED).pack(anchor="w", pady=(10, 14))
+        button(right, "Get the phone app", self.show_phone_app).pack(anchor="w")
 
-        self.live = tk.Frame(root, bg=BG, padx=18)
-        self.view = tk.Label(self.live, bg=PANEL)
+        self.live = tk.Frame(root, bg=BG, padx=20, pady=4)
+        self.view = tk.Label(self.live, bg=PANEL, bd=0)
         self.view.pack(side="left", anchor="n")
-        side = tk.Frame(self.live, bg=BG, padx=14)
+        side = tk.Frame(self.live, bg=BG, padx=16)
         side.pack(side="left", fill="y")
+        self.toggles = {}
         grid = tk.Frame(side, bg=BG)
         grid.pack(fill="x")
-        self.front = button(grid, "Front", lambda: self.change(front=True))
-        self.back = button(grid, "Back", lambda: self.change(front=False))
+        self.front = button(grid, "Front camera", lambda: self.change(front=True))
+        self.back = button(grid, "Back camera", lambda: self.change(front=False))
         self.front.grid(row=0, column=0, sticky="ew", padx=2, pady=2)
         self.back.grid(row=0, column=1, sticky="ew", padx=2, pady=2)
-        self.toggles = {}
         for index, (key, text) in enumerate(self.TOGGLES):
             widget = button(grid, text, lambda k=key: self.change(**{k: not self.store.snapshot()[k]}))
             widget.grid(row=1 + index // 2, column=index % 2, sticky="ew", padx=2, pady=2)
             self.toggles[key] = widget
         self.sliders = {}
         for key, text in (("zoom", "Zoom"), ("light", "Lighting")):
-            label(side, text, 9, MUTED).pack(anchor="w")
-            slider = tk.Scale(side, from_=0, to=100, orient="horizontal", showvalue=False, bg=BG,
-                              troughcolor=PANEL, highlightthickness=0, length=220,
+            label(side, text, 9, MUTED).pack(anchor="w", pady=(6, 0))
+            slider = tk.Scale(side, from_=0, to=100, orient="horizontal", showvalue=False, bg=MUTED,
+                              troughcolor=PANEL, highlightthickness=0, bd=0, length=240,
                               command=lambda value, k=key: self.change(**{k: int(float(value))}))
             slider.pack(fill="x")
             self.sliders[key] = slider
         self.entries = {}
         for key, text in (("name", "Name"), ("role", "Title"), ("extra", "Extra line")):
-            label(side, text, 9, MUTED).pack(anchor="w")
+            label(side, text, 9, MUTED).pack(anchor="w", pady=(6, 0))
             entry = tk.Entry(side, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat", font=("Segoe UI", 10))
             entry.pack(fill="x", ipady=4)
             entry.bind("<KeyRelease>", lambda event, k=key: self.change(**{k: event.widget.get()}))
             self.entries[key] = entry
-        label(side, f"In Meet, Zoom, Teams or Lark,\nchoose {CAMERA_NAME}", 9, GREEN).pack(pady=8)
-
-        foot = tk.Frame(root, bg=BG, padx=18, pady=8)
-        foot.pack(side="bottom", fill="x")
-        button(foot, "Install Jhalak Camera (once)", self.install).pack(side="left")
-        button(foot, "Remove", lambda: run_elevated("--remove-camera")).pack(side="left", padx=6)
-        self.camera_status = label(foot, "", 9, MUTED)
-        self.camera_status.pack(side="left", padx=8)
-        label(foot, f"v{VERSION}", 9, MUTED).pack(side="right")
         self.pair.pack()
+
+    def show_phone_app(self):
+        if self.phone_window and self.phone_window.winfo_exists():
+            self.phone_window.lift()
+            return
+        window = self.phone_window = tk.Toplevel(self.root, bg=BG, padx=28, pady=20)
+        window.title("Get Jhalak for Android")
+        window.resizable(False, False)
+        self.android_qr = qr_image(ANDROID_URL, 5)
+        tk.Label(window, image=self.android_qr, bg=BG).pack()
+        label(window, "Scan with your phone camera\nto download the Android app.", 10).pack(pady=(10, 0))
 
     # ---- settings ----
     def change(self, **patch):
@@ -237,10 +251,12 @@ class App:
         while not self.stop.is_set():
             try:
                 camera = pyvirtualcam.Camera(WIDTH, HEIGHT, 30, backend="unitycapture", device=CAMERA_NAME)
-                self.camera_message = f"{CAMERA_NAME} is ready"
+                self.camera_message = f'Camera ready. In your meeting, choose "{CAMERA_NAME}".'
+                self.camera_ready = True
             except Exception:
                 camera = None
-                self.camera_message = "Camera not installed yet. Press Install once."
+                self.camera_message = "One-time step: install the camera."
+                self.camera_ready = False
             try:
                 self.pump(camera)
             except Exception as error:
@@ -282,6 +298,11 @@ class App:
         self.status.configure(text="Jud gaya! Connected" if live else "Waiting for phone", fg=GREEN if live else MUTED)
         self.show_settings()
         self.camera_status.configure(text=self.camera_message)
+        if self.camera_ready == bool(self.install_button.winfo_manager()):
+            if self.camera_ready:
+                self.install_button.pack_forget()
+            else:
+                self.install_button.pack(side="left", padx=12)
         self.bell.configure(fg=RED if self.update else TEXT, text="\U0001F514 1" if self.update else "\U0001F514")
         self.root.after(50, self.refresh)
 

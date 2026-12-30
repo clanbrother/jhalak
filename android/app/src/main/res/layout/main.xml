@@ -2,73 +2,83 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:orientation="vertical">
 
-    <LinearLayout style="@style/Wide" android:gravity="center_vertical">
-        <ImageView android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/icon" android:contentDescription="Jhalak" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp"
-            android:text="Jhalak" android:textColor="#FFB454" android:textSize="18sp" android:textStyle="bold" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="Only for Growyourbrand.in" android:textColor="#A6B1BD" android:textSize="12sp" />
-        <Button android:id="@+id/bell" android:layout_width="64dp" android:layout_height="48dp" android:text="🔔" />
+    <LinearLayout style="@style/Row" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="8dp" android:paddingVertical="6dp">
+        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:src="@drawable/icon" android:contentDescription="Jhalak" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingStart="10dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Jhalak" android:textColor="#FFB454" android:textSize="18sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Only for Growyourbrand.in" android:textColor="#A6B1BD" android:textSize="11sp" />
+        </LinearLayout>
+        <Button android:id="@+id/bell" style="@style/Quiet" android:layout_width="64dp" android:text="🔔" android:contentDescription="Updates" />
+        <Button android:id="@+id/menu" style="@style/Quiet" android:layout_width="48dp" android:text="⋮" android:textSize="22sp" android:textColor="#F2F5F8" android:contentDescription="Menu" />
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/welcome" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
-        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <LinearLayout style="@style/Wide" android:orientation="vertical" android:paddingTop="24dp">
-                <TextView style="@style/Wide" android:textAppearance="@style/Title" android:text="Set up your laptop first" />
-                <TextView style="@style/Wide" android:textAppearance="@style/Muted" android:text="Jhalak also needs its Windows app. Send the download link to your laptop and install it there." />
-                <TextView android:id="@+id/link" style="@style/Wide" android:textColor="#F2F5F8" android:textIsSelectable="true" android:paddingVertical="8dp" />
-                <Button android:id="@+id/share" style="@style/Wide" android:text="Send to my laptop" />
-                <Button android:id="@+id/copy" style="@style/Wide" android:text="Copy link" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+
+        <ScrollView android:id="@+id/welcome" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+            <LinearLayout style="@style/Row" android:gravity="center" android:orientation="vertical" android:padding="28dp">
+                <TextView style="@style/Title" android:text="First, set up your laptop" />
+                <TextView style="@style/Muted" android:text="Install Jhalak on your Windows laptop. Send yourself the link, open it there, and run Jhalak.exe." />
+                <Button android:id="@+id/share" style="@style/Primary" android:text="Send link to my laptop" />
+                <Button android:id="@+id/copy" style="@style/Quiet" android:text="Copy link" />
+                <Button android:id="@+id/haveIt" style="@style/Quiet" android:text="Done, it is installed" />
             </LinearLayout>
         </ScrollView>
-        <Button android:id="@+id/haveIt" style="@style/Wide" android:text="I have it, start scanning" />
-    </LinearLayout>
 
-    <LinearLayout android:id="@+id/home" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/Title" android:text="Scan your laptop" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ek scan, aur aap live" android:textColor="#FFB454" android:textSize="18sp" android:paddingTop="8dp" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAppearance="@style/Muted" android:gravity="center"
-            android:text="Point at the QR code on your screen.\nSame Wi-Fi, or USB cable with USB tethering on." />
-        <Button android:id="@+id/scan" style="@style/Wide" android:text="Scan laptop QR" />
-        <Button android:id="@+id/help" style="@style/Wide" android:text="Get the Windows app" />
-    </LinearLayout>
+        <ScrollView android:id="@+id/home" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+            <LinearLayout style="@style/Row" android:gravity="center" android:orientation="vertical" android:padding="28dp">
+                <TextView style="@style/Title" android:text="Scan your laptop" />
+                <TextView style="@style/Muted" android:text="Open Jhalak on the laptop and keep both on the same Wi-Fi." />
+                <Button android:id="@+id/scan" style="@style/Primary" android:text="Scan QR code" />
+            </LinearLayout>
+        </ScrollView>
 
-    <LinearLayout android:id="@+id/live" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
-        <FrameLayout android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ScrollView android:id="@+id/linking" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+            <LinearLayout style="@style/Row" android:gravity="center" android:orientation="vertical" android:padding="28dp">
+                <ProgressBar android:id="@+id/spinner" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <TextView android:id="@+id/linkTitle" style="@style/Title" />
+                <TextView android:id="@+id/linkHelp" style="@style/Muted" />
+                <Button android:id="@+id/rescan" style="@style/Primary" android:text="Scan again" />
+                <Button android:id="@+id/cancel" style="@style/Quiet" android:text="Cancel" />
+            </LinearLayout>
+        </ScrollView>
+
+        <FrameLayout android:id="@+id/live" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
             <androidx.camera.view.PreviewView android:id="@+id/preview" android:layout_width="match_parent" android:layout_height="match_parent" />
-            <TextView android:id="@+id/card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
-                android:layout_margin="10dp" android:background="#FF9933" android:padding="10dp" android:textColor="#14112A" android:textStyle="bold" />
             <TextView android:id="@+id/brbCover" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#14112A"
-                android:gravity="center" android:text="Be right back" android:textColor="#FFB454" android:textSize="28sp" android:textStyle="bold" />
-        </FrameLayout>
-        <ScrollView android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <LinearLayout style="@style/Wide" android:orientation="vertical">
-                <TextView android:id="@+id/status" style="@style/Wide" android:textColor="#3DDC97" android:paddingVertical="8dp" />
-                <LinearLayout style="@style/Wide">
-                    <Button android:id="@+id/front" style="@style/Half" android:text="Front camera" />
-                    <Button android:id="@+id/back" style="@style/Half" android:text="Back camera" />
+                android:gravity="center" android:text="Be right back" android:textColor="#FFB454" android:textSize="30sp" android:textStyle="bold" />
+            <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|center_horizontal"
+                android:layout_margin="10dp" android:background="@drawable/pill" android:paddingHorizontal="14dp" android:paddingVertical="7dp" android:textColor="#3DDC97" android:textSize="13sp" />
+            <TextView android:id="@+id/card" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|start"
+                android:layout_marginTop="50dp" android:layout_marginStart="12dp" android:background="@drawable/pill" android:padding="10dp" android:textColor="#FFB454" android:textSize="12sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical" android:padding="8dp">
+                <LinearLayout android:id="@+id/more" style="@style/Row" android:background="@drawable/panel" android:orientation="vertical" android:padding="10dp" android:visibility="gone">
+                    <LinearLayout style="@style/Row">
+                        <Button android:id="@+id/framing" style="@style/Chip" android:text="Auto-framing" />
+                        <Button android:id="@+id/mirror" style="@style/Chip" android:text="Mirror video" />
+                        <Button android:id="@+id/torch" style="@style/Chip" android:text="Torch" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/Row">
+                        <Button android:id="@+id/overlay" style="@style/Chip" android:text="Name card" />
+                        <Button android:id="@+id/edit" style="@style/Chip" android:text="Edit name card" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/Row" android:gravity="center_vertical">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="Zoom" android:textColor="#A6B1BD" />
+                        <SeekBar android:id="@+id/zoom" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:max="100" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/Row" android:gravity="center_vertical">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="Light" android:textColor="#A6B1BD" />
+                        <SeekBar android:id="@+id/light" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:max="100" android:progress="50" />
+                    </LinearLayout>
                 </LinearLayout>
-                <LinearLayout style="@style/Wide">
-                    <ToggleButton android:id="@+id/torch" style="@style/Half" android:textOn="Torch on" android:textOff="Torch" />
-                    <ToggleButton android:id="@+id/mirror" style="@style/Half" android:textOn="Mirror on" android:textOff="Mirror" />
+                <LinearLayout style="@style/Row">
+                    <Button android:id="@+id/flip" style="@style/Chip" android:text="Flip" />
+                    <Button android:id="@+id/brb" style="@style/Chip" android:text="Be right back" />
+                    <Button android:id="@+id/moreButton" style="@style/Chip" android:text="More" />
+                    <Button android:id="@+id/stop" style="@style/Chip" android:background="@drawable/btn_end" android:textColor="#1C0505" android:text="End" />
                 </LinearLayout>
-                <LinearLayout style="@style/Wide">
-                    <ToggleButton android:id="@+id/framing" style="@style/Half" android:textOn="Auto-framing on" android:textOff="Auto-framing" />
-                    <ToggleButton android:id="@+id/touch" style="@style/Half" android:textOn="Touch-up on" android:textOff="Touch-up" />
-                </LinearLayout>
-                <LinearLayout style="@style/Wide">
-                    <ToggleButton android:id="@+id/brb" style="@style/Half" android:textOn="I am back" android:textOff="Be right back" />
-                    <Button android:id="@+id/edit" style="@style/Half" android:text="Edit overlay" />
-                </LinearLayout>
-                <TextView style="@style/Wide" android:textColor="#A6B1BD" android:text="Zoom" />
-                <SeekBar android:id="@+id/zoom" style="@style/Wide" android:max="100" />
-                <TextView style="@style/Wide" android:textColor="#A6B1BD" android:text="Lighting" />
-                <SeekBar android:id="@+id/light" style="@style/Wide" android:max="100" android:progress="50" />
-                <Button android:id="@+id/stop" style="@style/Wide" android:text="Disconnect" />
             </LinearLayout>
-        </ScrollView>
-    </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
 </LinearLayout>

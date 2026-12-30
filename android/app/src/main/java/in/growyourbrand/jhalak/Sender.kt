@@ -8,12 +8,14 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
 
+enum class Link { LIVE, LOST, REFUSED }
+
 /** Sends frames and settings to the laptop, trying each of its addresses until closed. */
 class Sender(
     private val hosts: List<String>,
     private val port: Int,
     private val token: String,
-    private val onStatus: (String) -> Unit,
+    private val onLink: (Link) -> Unit,
     private val onSettings: (JSONObject) -> Unit,
 ) {
     private val newest = AtomicReference<ByteArray?>(null)
@@ -41,13 +43,13 @@ class Sender(
                     val answer = ByteArray(3)
                     input.readFully(answer)
                     if (String(answer) != "OK\n") {
-                        onStatus("Laptop refused this code. Scan the QR again.")
+                        onLink(Link.REFUSED)
                         closed = true
                         return
                     }
                     s.soTimeout = 0
                     settings.clear() // the laptop sends its settings first
-                    onStatus("Jud gaya! Camera is live")
+                    onLink(Link.LIVE)
                     Thread { read(s, input) }.start()
                     while (!closed && !s.isClosed) {
                         synchronized(signal) { if (newest.get() == null && settings.isEmpty()) signal.wait(500) }
@@ -59,7 +61,7 @@ class Sender(
                 next++
             }
             if (!closed) {
-                onStatus("Looking for your laptop. Is Jhalak open? New network: scan again.")
+                onLink(Link.LOST)
                 try { Thread.sleep(1000) } catch (ignored: InterruptedException) { }
             }
         }
