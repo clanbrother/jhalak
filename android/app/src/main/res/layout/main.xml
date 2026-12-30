@@ -64,6 +64,10 @@
                         <Button android:id="@+id/edit" style="@style/Chip" android:text="Edit name card" />
                         <Button android:id="@+id/smooth" style="@style/Chip" android:text="Smooth video" />
                     </LinearLayout>
+                    <LinearLayout style="@style/Row">
+                        <Button android:id="@+id/steady" style="@style/Chip" android:text="Steady 30 fps" />
+                        <Button android:id="@+id/buffer" style="@style/Chip" android:text="Buffer" />
+                    </LinearLayout>
                     <LinearLayout style="@style/Row" android:gravity="center_vertical">
                         <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="Zoom" android:textColor="#A6B1BD" />
                         <SeekBar android:id="@+id/zoom" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:max="100" />

@@ -12,6 +12,7 @@ import updater
 from effects import Studio
 from receiver import Receiver
 from state import DEFAULTS, Store, clean
+from video import H264, Pacer
 
 
 class ReceiverTest(unittest.TestCase):
@@ -51,6 +52,53 @@ class ReceiverTest(unittest.TestCase):
         self.states.get(timeout=5)
         conn.sendall(struct.pack(">cI", b"F", 2**31))
         self.assertFalse(self.states.get(timeout=5))
+
+
+class VideoTest(unittest.TestCase):
+    def encoded(self, count=10):
+        import av
+        encoder = av.CodecContext.create("libx264", "w")
+        encoder.width, encoder.height, encoder.pix_fmt = 128, 72, "yuv420p"
+        encoder.options = {"tune": "zerolatency", "profile": "baseline"}
+        packets = []
+        for i in range(count):
+            array = np.zeros((72, 128, 3), np.uint8)
+            array[:36] = 255  # white top half
+            frame = av.VideoFrame.from_ndarray(array, format="rgb24").reformat(format="yuv420p")
+            frame.pts = i
+            packets += [bytes(p) for p in encoder.encode(frame)]
+        return packets
+
+    def test_every_frame_plays_at_once_and_turns_clockwise(self):
+        decoder = H264()
+        for i, packet in enumerate(self.encoded()):
+            frames = decoder.decode(struct.pack(">BI", 1, i * 33) + packet)
+            self.assertEqual(len(frames), 1, f"frame {i} was held back")
+        image, captured = frames[0]
+        self.assertEqual(image.shape, (128, 72, 3))
+        self.assertGreater(image[:, 54].mean(), 200)  # the top is now on the right
+        self.assertLess(image[:, 18].mean(), 55)
+        self.assertAlmostEqual(captured, 0.297)
+
+    def test_damaged_video_is_ignored(self):
+        self.assertEqual(H264().decode(b"\x00" * 40), [])
+        self.assertEqual(H264().decode(b""), [])
+
+    def test_buffer_evens_out_a_burst(self):
+        pacer = Pacer()
+        pacer.push("a", 0.000, now=10.000)
+        pacer.push("b", 0.033, now=10.080)  # late
+        pacer.push("c", 0.066, now=10.081)
+        self.assertIsNone(pacer.latest(now=10.05))
+        self.assertEqual(pacer.latest(now=10.101), "a")
+        self.assertEqual(pacer.latest(now=10.134), "b")
+        self.assertEqual(pacer.latest(now=10.167), "c")
+
+    def test_buffer_off_shows_the_newest(self):
+        pacer = Pacer()
+        pacer.push("a", 0, now=1)
+        pacer.push("b", 0.033, now=1.01)
+        self.assertEqual(pacer.latest(False, now=1.01), "b")
 
 
 class StateTest(unittest.TestCase):

@@ -136,7 +136,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val toggles = listOf(R.id.torch to "torch", R.id.mirror to "mirror", R.id.framing to "framing",
-        R.id.brb to "brb", R.id.overlay to "overlay", R.id.smooth to "smooth")
+        R.id.brb to "brb", R.id.overlay to "overlay", R.id.smooth to "smooth",
+        R.id.steady to "steady", R.id.buffer to "buffer")
 
     @Suppress("DEPRECATION")
     override fun onStart() {

@@ -20,6 +20,8 @@ class Sender(
 ) {
     private val newest = AtomicReference<ByteArray?>(null)
     private val settings = ConcurrentLinkedQueue<ByteArray>()
+    private val video = ConcurrentLinkedQueue<ByteArray>()
+    @Volatile private var needKey = true
     private val signal = Object()
     @Volatile private var closed = false
     @Volatile private var socket: Socket? = null
@@ -28,12 +30,15 @@ class Sender(
 
     private fun run() {
         var next = 0
+        // 127.0.0.1 reaches the laptop when the direct cable link is on.
+        val all = listOf("127.0.0.1") + hosts
         while (!closed) {
+            val host = all[next % all.size]
             try {
                 Socket().use { s ->
                     socket = s
                     if (closed) return
-                    s.connect(InetSocketAddress(hosts[next % hosts.size], port), 2500)
+                    s.connect(InetSocketAddress(host, port), 2500)
                     s.tcpNoDelay = true
                     s.soTimeout = 5000
                     val out = DataOutputStream(s.getOutputStream())
@@ -49,18 +54,21 @@ class Sender(
                     }
                     s.soTimeout = 0
                     settings.clear() // the laptop sends its settings first
+                    video.clear()
+                    needKey = true
                     onLink(Link.LIVE)
                     Thread { read(s, input) }.start()
                     while (!closed && !s.isClosed) {
-                        synchronized(signal) { if (newest.get() == null && settings.isEmpty()) signal.wait(500) }
+                        synchronized(signal) { if (newest.get() == null && settings.isEmpty() && video.isEmpty()) signal.wait(500) }
                         while (true) write(out, 'S', settings.poll() ?: break)
                         newest.getAndSet(null)?.let { write(out, 'F', it) }
+                        while (true) write(out, 'V', video.poll() ?: break)
                     }
                 }
             } catch (e: Exception) {
                 next++
             }
-            if (!closed) {
+            if (!closed && host != "127.0.0.1") {
                 onLink(Link.LOST)
                 try { Thread.sleep(1000) } catch (ignored: InterruptedException) { }
             }
@@ -89,6 +97,22 @@ class Sender(
     fun offer(jpeg: ByteArray) {
         newest.set(jpeg)
         synchronized(signal) { signal.notifyAll() }
+    }
+
+    /**
+     * Queues compressed video. Every frame builds on the one before, so after a gap only a
+     * key frame can restart the picture. Returns false when the caller should make one.
+     */
+    fun offerVideo(payload: ByteArray, key: Boolean): Boolean {
+        if (video.size >= 15) { // the link cannot keep up: skip ahead
+            video.clear()
+            needKey = true
+        }
+        if (needKey && !key) return false
+        needKey = false
+        video.add(payload)
+        synchronized(signal) { signal.notifyAll() }
+        return true
     }
 
     fun send(patch: JSONObject) {

@@ -10,15 +10,18 @@ import threading
 import time
 import tkinter as tk
 
+import numpy as np
 import qrcode
 import pyvirtualcam
 from PIL import Image, ImageGrab, ImageTk
 
+import cable
 import updater
 from state import DEFAULTS
 from effects import HEIGHT, WIDTH, Studio
 from receiver import Receiver
 from state import Store
+from video import H264, Pacer
 from version import REPO, VERSION
 
 CAMERA_NAME = "Jhalak Camera"
@@ -89,13 +92,17 @@ def label(parent, text, size=10, color=TEXT, bg=BG, bold=False, **extra):
 
 class App:
     TOGGLES = [("overlay", "Name card"), ("brb", "Be right back"), ("framing", "Auto-framing"),
-               ("mirror", "Mirror video"), ("torch", "Torch"), ("smooth", "Smooth video")]
+               ("mirror", "Mirror video"), ("torch", "Torch"), ("smooth", "Smooth video"),
+               ("steady", "Steady 30 fps"), ("buffer", "Buffer")]
 
     def __init__(self, root, folder, port=PORT):
         self.root = root
         self.store = Store(folder)
         self.studio = Studio()
-        self.raw = None       # latest frame from the phone
+        self.pacer = Pacer()  # frames from the phone, waiting to be shown
+        self.decoder = None
+        self.adb_folder = os.path.join(folder, "platform-tools")
+        self.cable_message = ""
         self.output = None    # latest processed frame, shown here and sent to the meeting
         self.connected = False
         self.camera_ready = None
@@ -108,12 +115,13 @@ class App:
         self.phone_window = None
         self.stop = threading.Event()
         self.receiver = Receiver(self.store.token, self.on_frame, self.on_state, self.on_settings,
-                                 self.store.snapshot, port=port)
+                                 lambda: {**self.store.snapshot(), "h264": True}, port=port, on_video=self.on_video)
         self.receiver.start()
         self.shown_addresses = None
         self.shown_state = None
         self.build()
         threading.Thread(target=self.feed_camera, daemon=True).start()
+        threading.Thread(target=self.watch_cable, daemon=True).start()
         threading.Thread(target=self.look_for_update, daemon=True).start()
         self.refresh()
         self.refresh_qr()
@@ -143,6 +151,7 @@ class App:
         self.status.pack(side="right", padx=16)
         self.menu = tk.Menu(root, tearoff=0)
         self.menu.add_command(label="Get the phone app", command=self.show_phone_app)
+        self.menu.add_command(label="Set up cable link", command=self.setup_cable)
         self.menu.add_command(label="Check for updates", command=self.show_updates)
         self.menu.add_separator()
         self.menu.add_command(label="Remove Jhalak Camera", command=lambda: run_elevated("--remove-camera"))
@@ -152,6 +161,8 @@ class App:
         self.camera_status = label(foot, "", 9, MUTED, PANEL)
         self.camera_status.pack(side="left")
         label(foot, f"v{VERSION}", 9, MUTED, PANEL).pack(side="right")
+        self.cable_status = label(foot, "", 9, MUTED, PANEL)
+        self.cable_status.pack(side="right", padx=12)
         self.install_button = button(foot, "Install Jhalak Camera", self.install, bg=BLUE, fg=BG)
 
         self.pair = tk.Frame(root, bg=BG, padx=48, pady=24)
@@ -239,15 +250,53 @@ class App:
             image = Image.open(io.BytesIO(jpeg))
             if image.width * image.height > 4096 * 2160:
                 return
-            self.raw = image.convert("RGB")
+            self.pacer.push(np.asarray(image.convert("RGB")))
             self.arrived += 1
         except Exception:
             pass  # one damaged frame is not worth dropping the call
 
+    def on_video(self, payload):
+        decoder = self.decoder
+        if decoder is None:
+            decoder = self.decoder = H264()
+        for image, captured in decoder.decode(payload):
+            self.pacer.push(image, captured)
+            self.arrived += 1
+
+    # ---- direct cable ----
+    def watch_cable(self):
+        while not self.stop.is_set():
+            adb = cable.find(self.adb_folder)
+            if adb:
+                self.cable_message = cable.link(adb, self.receiver.port)
+            self.stop.wait(4)
+
+    def setup_cable(self):
+        from tkinter import messagebox
+        if cable.find(self.adb_folder):
+            messagebox.showinfo("Jhalak", "The cable link is already set up.\n\nOn the phone turn on USB debugging, "
+                                          "plug in the cable and tap Allow.")
+            return
+        if self.busy or not messagebox.askyesno(
+                "Jhalak", "Download Google's adb tool (platform-tools) for the cable link?\n\n"
+                          f"By downloading you accept Google's terms:\n{cable.TERMS}"):
+            return
+
+        def done(_, error):
+            self.busy = False
+            if error:
+                messagebox.showerror("Jhalak", f"Download failed: {error}")
+            else:
+                messagebox.showinfo("Jhalak", "Done. On the phone turn on USB debugging, plug in the cable "
+                                              "and tap Allow.")
+
+        self.busy = True
+        self.in_background(lambda: cable.install(self.adb_folder), done)
+
     def on_state(self, connected):
         self.connected = connected
-        if not connected:
-            self.raw = None
+        self.decoder = None  # each connection is a new video stream
+        self.pacer.clear()
 
     def on_settings(self, patch):
         self.store.update(patch)
@@ -278,7 +327,7 @@ class App:
         retry_at = time.monotonic() + 3
         while not self.stop.is_set() and (camera or time.monotonic() < retry_at):
             started = time.monotonic()
-            frame = self.raw
+            frame = self.pacer.latest(self.store.snapshot()["buffer"])
             if frame is None:
                 self.output = None
                 pixels = waiting
@@ -308,6 +357,7 @@ class App:
         self.status.configure(text=f"Jud gaya! Connected  |  {self.fps} fps" if live else "Waiting for phone", fg=GREEN if live else MUTED)
         self.show_settings()
         self.camera_status.configure(text=self.camera_message)
+        self.cable_status.configure(text=self.cable_message)
         if self.camera_ready is not None and self.camera_ready == bool(self.install_button.winfo_manager()):
             if self.camera_ready:
                 self.install_button.pack_forget()
@@ -391,7 +441,6 @@ class App:
 def screenshots(folder):
     """Used by the build to check what the window looks like."""
     import tempfile
-    import numpy as np
 
     os.makedirs(folder, exist_ok=True)
     root = tk.Tk()
@@ -408,7 +457,8 @@ def screenshots(folder):
         grab("pair.png")
         app.change(name="Your name", role="Your title")
         person = Image.fromarray(np.full((720, 1280, 3), 60, np.uint8))
-        app.connected, app.raw = True, person
+        app.pacer.push(np.asarray(person))
+        app.connected = True
 
     root.after(2500, go_live)
     root.after(6000, lambda: (grab("live.png"), root.destroy()))
@@ -453,6 +503,7 @@ def selftest():
     studio = Studio()
     if studio.faces.empty():
         sys.exit(2)
+    H264().decode(b"\x00" * 16)  # the video decoder must load too
     settings = dict(DEFAULTS, framing=True, light=70, mirror=True, name="Test")
     for _ in range(8):
         studio.process(Image.new("RGB", (720, 1280)), settings)

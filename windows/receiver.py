@@ -1,7 +1,8 @@
 """Talks to the Jhalak phone app over Wi-Fi or USB tethering.
 
 The phone sends "JHALAK2 <token>\n" and the laptop answers "OK\n" or "NO\n".
-Phone to laptop: 1 byte kind (F = JPEG frame, S = settings JSON), 4 byte
+Phone to laptop: 1 byte kind (F = JPEG frame, V = H.264 frame, see
+video.py, S = settings JSON), 4 byte
 big-endian length, payload. Laptop to phone: one settings JSON object per line.
 """
 import hmac
@@ -26,9 +27,10 @@ def read_exact(conn, size):
 
 
 class Receiver:
-    def __init__(self, token, on_frame, on_state, on_settings, greeting, port=47800, host="0.0.0.0"):
+    def __init__(self, token, on_frame, on_state, on_settings, greeting, port=47800, host="0.0.0.0", on_video=None):
         self.token = token
         self.on_frame = on_frame
+        self.on_video = on_video
         self.on_state = on_state
         self.on_settings = on_settings
         self.greeting = greeting  # returns the settings a new phone should start with
@@ -97,12 +99,15 @@ class Receiver:
             self.on_state(True)
             while True:
                 kind, size = struct.unpack(">cI", read_exact(conn, 5))
-                limit = {b"F": MAX_FRAME, b"S": MAX_SETTINGS}.get(kind, 0)
+                limit = {b"F": MAX_FRAME, b"V": MAX_FRAME, b"S": MAX_SETTINGS}.get(kind, 0)
                 if not 0 < size <= limit:
                     return
                 payload = read_exact(conn, size)
                 if kind == b"F":
                     self.on_frame(payload)
+                elif kind == b"V":
+                    if self.on_video:
+                        self.on_video(payload)
                 else:
                     try:
                         self.on_settings(json.loads(payload))

@@ -8,6 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.hardware.camera2.CaptureRequest
+import android.os.SystemClock
+import android.util.Range
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import java.nio.ByteBuffer
 import android.graphics.Matrix
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -51,6 +58,7 @@ data class Laptop(val hosts: List<String>, val port: Int, val token: String) {
 }
 
 /** Keeps the camera and the connection running while the screen is off. */
+@OptIn(ExperimentalCamera2Interop::class)
 class CameraService : LifecycleService() {
     inner class Local : Binder() {
         val service get() = this@CameraService
@@ -63,6 +71,9 @@ class CameraService : LifecycleService() {
     private var analysis: ImageAnalysis? = null
     private var preview: Preview? = null
     private var surface: Preview.SurfaceProvider? = null
+    private var encoder: Encoder? = null // used only on frameThread
+    private var encoderFailed = false
+    private var askedKey = 0L
     private var turn = Surface.ROTATION_0
     private var screenTurn = Surface.ROTATION_0
     private var wake: PowerManager.WakeLock? = null
@@ -71,7 +82,7 @@ class CameraService : LifecycleService() {
 
     var link: Link = Link.LOST
         private set
-    var state = JSONObject("""{"front":true,"smooth":true,"overlay":true,"light":50,"zoom":0,"extra":"Growyourbrand.in"}""")
+    var state = JSONObject("""{"front":true,"smooth":true,"steady":true,"buffer":true,"overlay":true,"light":50,"zoom":0,"extra":"Growyourbrand.in"}""")
         private set
     var onChange: (() -> Unit)? = null
     /** Set for each new connection until the name card has been offered. */
@@ -138,6 +149,7 @@ class CameraService : LifecycleService() {
         sender?.close()
         link = Link.LOST
         askOverlay = true
+        state.remove("h264") // until this laptop says it can play it
         if (wake == null) {
             wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jhalak:live").apply { setReferenceCounted(false); acquire() }
             wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
@@ -179,8 +191,9 @@ class CameraService : LifecycleService() {
 
     private fun apply(patch: JSONObject) {
         val wasFront = state.optBoolean("front", true)
+        val wasSteady = state.optBoolean("steady", true)
         for (key in patch.keys()) state.put(key, patch.get(key))
-        if (state.optBoolean("front", true) != wasFront) startCamera() else applyCamera()
+        if (state.optBoolean("front", true) != wasFront || state.optBoolean("steady", true) != wasSteady) startCamera() else applyCamera()
         onChange?.invoke()
     }
 
@@ -201,17 +214,20 @@ class CameraService : LifecycleService() {
         future.addListener({
             if (sender == null) return@addListener
             val provider = future.get()
-            val view = Preview.Builder().setTargetRotation(screenTurn).build()
+            val viewBuilder = Preview.Builder().setTargetRotation(screenTurn)
+            steady(Camera2Interop.Extender(viewBuilder))
+            val view = viewBuilder.build()
             view.setSurfaceProvider(surface)
             val size = ResolutionSelector.Builder()
                 .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                 .build()
-            val frames = ImageAnalysis.Builder()
+            val framesBuilder = ImageAnalysis.Builder()
                 .setResolutionSelector(size)
                 .setTargetRotation(turn)
-                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
+            steady(Camera2Interop.Extender(framesBuilder))
+            val frames = framesBuilder.build()
             frames.setAnalyzer(frameThread) { frame(it) }
             val which = if (state.optBoolean("front", true)) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             try {
@@ -232,22 +248,64 @@ class CameraService : LifecycleService() {
         image.use {
             val target = sender ?: return
             if (link != Link.LIVE) return
-            val bitmap = it.toBitmap()
-            val smooth = state.optBoolean("smooth", true)
-            val rotate = Matrix().apply {
-                postRotate(it.imageInfo.rotationDegrees.toFloat())
-                if (smooth) postScale(0.75f, 0.75f) // fewer pixels: less to compress and send
+            if (state.optBoolean("h264") && !encoderFailed) video(it, target) else picture(it, target)
+        }
+    }
+
+    private fun video(image: ImageProxy, target: Sender) {
+        val bitrate = if (state.optBoolean("smooth", true)) 3_000_000 else 6_000_000
+        val turns = (image.imageInfo.rotationDegrees / 90).toByte()
+        try {
+            var current = encoder
+            if (current == null || current.width != image.width || current.height != image.height || current.bitrate != bitrate) {
+                current?.close()
+                encoder = null
+                current = Encoder(image.width, image.height, bitrate)
+                encoder = current
             }
-            val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, rotate, true)
-            val out = ByteArrayOutputStream()
-            upright.compress(Bitmap.CompressFormat.JPEG, if (smooth) 65 else 80, out)
-            target.offer(out.toByteArray())
+            current.encode(image) { data, key, millis ->
+                val payload = ByteBuffer.allocate(5 + data.size).put(turns).putInt(millis).put(data).array()
+                if (!target.offerVideo(payload, key) && SystemClock.elapsedRealtime() - askedKey > 300) {
+                    askedKey = SystemClock.elapsedRealtime()
+                    current.requestKeyFrame()
+                }
+            }
+        } catch (e: Exception) {
+            // This phone's encoder cannot do it: keep working with single pictures.
+            encoderFailed = true
+            closeEncoder()
+        }
+    }
+
+    private fun picture(image: ImageProxy, target: Sender) {
+        val smooth = state.optBoolean("smooth", true)
+        val bitmap = image.toBitmap()
+        val rotate = Matrix().apply {
+            postRotate(image.imageInfo.rotationDegrees.toFloat())
+            if (smooth) postScale(0.75f, 0.75f) // fewer pixels: less to compress and send
+        }
+        val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, rotate, true)
+        val out = ByteArrayOutputStream()
+        upright.compress(Bitmap.CompressFormat.JPEG, if (smooth) 65 else 80, out)
+        target.offer(out.toByteArray())
+    }
+
+    private fun closeEncoder() {
+        encoder?.close()
+        encoder = null
+    }
+
+    /** Stops the camera from slowing down in dim light. */
+    private fun <T> steady(options: Camera2Interop.Extender<T>) {
+        if (state.optBoolean("steady", true)) {
+            options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
         }
     }
 
     fun end() {
         sender?.close()
         sender = null
+        frameThread.execute { closeEncoder() }
         link = Link.LOST
         sensor.disable()
         camera = null

@@ -14,6 +14,8 @@ Download from the [latest release](../../releases/latest).
 
 The camera keeps running with the phone screen off; end it in the app or from the notification.
 
+**Direct cable link:** in the PC app menu choose **Set up cable link**, turn on USB debugging on the phone, plug in and tap Allow. No tethering needed.
+
 **Updates:** tap the bell. Video stays on your own network and is not encrypted.
 
 The virtual camera uses the [UnityCapture](https://github.com/schellingb/UnityCapture) filter (MIT licence).
