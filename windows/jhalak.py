@@ -89,7 +89,7 @@ def label(parent, text, size=10, color=TEXT, bg=BG, bold=False, **extra):
 
 class App:
     TOGGLES = [("overlay", "Name card"), ("brb", "Be right back"), ("framing", "Auto-framing"),
-               ("mirror", "Mirror video"), ("torch", "Torch")]
+               ("mirror", "Mirror video"), ("torch", "Torch"), ("smooth", "Smooth video")]
 
     def __init__(self, root, folder, port=PORT):
         self.root = root
@@ -101,6 +101,9 @@ class App:
         self.camera_ready = None
         self.camera_message = "Starting camera..."
         self.update = None
+        self.arrived = 0     # frames from the phone since the last reading
+        self.fps = 0
+        self.fps_since = time.monotonic()
         self.busy = False
         self.phone_window = None
         self.stop = threading.Event()
@@ -237,6 +240,7 @@ class App:
             if image.width * image.height > 4096 * 2160:
                 return
             self.raw = image.convert("RGB")
+            self.arrived += 1
         except Exception:
             pass  # one damaged frame is not worth dropping the call
 
@@ -297,7 +301,11 @@ class App:
         if live != bool(self.live.winfo_manager()):
             (self.pair if live else self.live).pack_forget()
             (self.live if live else self.pair).pack()
-        self.status.configure(text="Jud gaya! Connected" if live else "Waiting for phone", fg=GREEN if live else MUTED)
+        elapsed = time.monotonic() - self.fps_since
+        if elapsed >= 2:
+            self.fps = round(self.arrived / elapsed)
+            self.arrived, self.fps_since = 0, time.monotonic()
+        self.status.configure(text=f"Jud gaya! Connected  |  {self.fps} fps" if live else "Waiting for phone", fg=GREEN if live else MUTED)
         self.show_settings()
         self.camera_status.configure(text=self.camera_message)
         if self.camera_ready is not None and self.camera_ready == bool(self.install_button.winfo_manager()):

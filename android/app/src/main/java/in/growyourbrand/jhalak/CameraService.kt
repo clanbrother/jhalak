@@ -71,7 +71,7 @@ class CameraService : LifecycleService() {
 
     var link: Link = Link.LOST
         private set
-    var state = JSONObject("""{"front":true,"overlay":true,"light":50,"zoom":0,"extra":"Growyourbrand.in"}""")
+    var state = JSONObject("""{"front":true,"smooth":true,"overlay":true,"light":50,"zoom":0,"extra":"Growyourbrand.in"}""")
         private set
     var onChange: (() -> Unit)? = null
     /** Set for each new connection until the name card has been offered. */
@@ -233,10 +233,14 @@ class CameraService : LifecycleService() {
             val target = sender ?: return
             if (link != Link.LIVE) return
             val bitmap = it.toBitmap()
-            val rotate = Matrix().apply { postRotate(it.imageInfo.rotationDegrees.toFloat()) }
+            val smooth = state.optBoolean("smooth", true)
+            val rotate = Matrix().apply {
+                postRotate(it.imageInfo.rotationDegrees.toFloat())
+                if (smooth) postScale(0.75f, 0.75f) // fewer pixels: less to compress and send
+            }
             val upright = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, rotate, true)
             val out = ByteArrayOutputStream()
-            upright.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            upright.compress(Bitmap.CompressFormat.JPEG, if (smooth) 65 else 80, out)
             target.offer(out.toByteArray())
         }
     }

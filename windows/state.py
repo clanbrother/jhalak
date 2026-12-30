@@ -6,7 +6,7 @@ import threading
 
 DEFAULTS = {
     "name": "", "role": "", "extra": "Growyourbrand.in", "overlay": True,
-    "framing": False, "light": 50, "mirror": False,
+    "framing": False, "smooth": True, "light": 50, "mirror": False,
     "front": True, "zoom": 0, "torch": False, "brb": False,
 }
 NOT_SAVED = {"torch", "brb"}  # never start a call with these on

@@ -62,6 +62,7 @@
                     <LinearLayout style="@style/Row">
                         <Button android:id="@+id/overlay" style="@style/Chip" android:text="Name card" />
                         <Button android:id="@+id/edit" style="@style/Chip" android:text="Edit name card" />
+                        <Button android:id="@+id/smooth" style="@style/Chip" android:text="Smooth video" />
                     </LinearLayout>
                     <LinearLayout style="@style/Row" android:gravity="center_vertical">
                         <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="Zoom" android:textColor="#A6B1BD" />
