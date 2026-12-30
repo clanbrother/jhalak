@@ -15,6 +15,7 @@ import pyvirtualcam
 from PIL import Image, ImageGrab, ImageTk
 
 import updater
+from state import DEFAULTS
 from effects import HEIGHT, WIDTH, Studio
 from receiver import Receiver
 from state import Store
@@ -439,5 +440,18 @@ def main():
     app.receiver.close()
 
 
+def selftest():
+    """Run by the build inside the packaged exe: every effect must work there."""
+    studio = Studio()
+    if studio.faces.empty():
+        sys.exit(2)
+    settings = dict(DEFAULTS, framing=True, light=70, mirror=True, name="Test")
+    for _ in range(8):
+        studio.process(Image.new("RGB", (720, 1280)), settings)
+    sys.exit(0)
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        selftest()
     main()

@@ -35,7 +35,7 @@ class Studio:
         if settings["brb"]:
             return self.be_right_back(settings)
         image = self.fit(np.asarray(frame))
-        if settings["framing"]:
+        if settings["framing"] and not self.faces.empty():
             image = self.auto_frame(image)
         if settings["light"] != 50:
             gamma = 2 ** ((50 - settings["light"]) / 50)  # above 50 brightens

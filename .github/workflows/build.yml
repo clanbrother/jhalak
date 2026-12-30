@@ -61,7 +61,13 @@ jobs:
           echo "72812f5363d8ecb45632253f8c8c888844b1b62e27616f3c8cc21064ccde25e5 *UnityCaptureFilter64.dll" | sha256sum -c
       - name: Build Jhalak.exe
         working-directory: windows
-        run: pyinstaller --onefile --noconsole --name Jhalak --icon assets/logo.ico --add-data "assets;assets" --add-data "vendor;vendor" --add-data "UNITYCAPTURE-LICENSE.txt;." jhalak.py
+        run: pyinstaller --onefile --noconsole --name Jhalak --icon assets/logo.ico --collect-data cv2 --add-data "assets;assets" --add-data "vendor;vendor" --add-data "UNITYCAPTURE-LICENSE.txt;." jhalak.py
+      - name: Check the built app can run auto-framing
+        timeout-minutes: 3
+        working-directory: windows
+        run: |
+          $p = Start-Process -Wait -PassThru .\dist\Jhalak.exe -ArgumentList "--selftest"
+          if ($p.ExitCode -ne 0) { throw "self test failed with code $($p.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: windows/dist/Jhalak.exe }
       - name: Picture the window
