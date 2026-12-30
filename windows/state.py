@@ -63,7 +63,8 @@ class Store:
             data = {k: v for k, v in self.values.items() if k not in NOT_SAVED}
             data["token"] = self.token
             try:
-                with open(self.path, "w", encoding="utf-8") as handle:
+                with open(self.path + ".tmp", "w", encoding="utf-8") as handle:
                     json.dump(data, handle)
+                os.replace(self.path + ".tmp", self.path)
             except OSError:
                 pass

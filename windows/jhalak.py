@@ -97,9 +97,10 @@ class App:
         self.raw = None       # latest frame from the phone
         self.output = None    # latest processed frame, shown here and sent to the meeting
         self.connected = False
-        self.camera_ready = False
+        self.camera_ready = None
         self.camera_message = "Starting camera..."
         self.update = None
+        self.busy = False
         self.phone_window = None
         self.stop = threading.Event()
         self.receiver = Receiver(self.store.token, self.on_frame, self.on_state, self.on_settings,
@@ -298,7 +299,7 @@ class App:
         self.status.configure(text="Jud gaya! Connected" if live else "Waiting for phone", fg=GREEN if live else MUTED)
         self.show_settings()
         self.camera_status.configure(text=self.camera_message)
-        if self.camera_ready == bool(self.install_button.winfo_manager()):
+        if self.camera_ready is not None and self.camera_ready == bool(self.install_button.winfo_manager()):
             if self.camera_ready:
                 self.install_button.pack_forget()
             else:
@@ -330,19 +331,51 @@ class App:
 
     def show_updates(self):
         from tkinter import messagebox
-        try:
-            self.update = updater.check()
-        except Exception:
-            messagebox.showinfo("Jhalak", "Could not check for updates right now.")
-            return
-        if not self.update:
-            messagebox.showinfo("Jhalak", f"You are up to date (v{VERSION}).")
-        elif messagebox.askyesno("Jhalak", f"Version {self.update[0]} is ready. Update and restart now?"):
-            try:
-                updater.install(self.update)
-                self.root.destroy()
-            except Exception as error:
+
+        def done_checking(found, error):
+            if error:
+                self.busy = False
+                messagebox.showinfo("Jhalak", "Could not check for updates right now.")
+                return
+            self.update = found
+            if not found:
+                self.busy = False
+                messagebox.showinfo("Jhalak", f"You are up to date (v{VERSION}).")
+            elif messagebox.askyesno("Jhalak", f"Version {found[0]} is ready. Update and restart now?"):
+                self.bell.configure(text="Downloading...")
+                self.in_background(lambda: updater.install(found), done_installing)
+            else:
+                self.busy = False
+
+        def done_installing(_, error):
+            if error:
+                self.busy = False
                 messagebox.showerror("Jhalak", f"Update failed: {error}")
+            else:
+                self.root.destroy()
+
+        if not self.busy:
+            self.busy = True
+            self.in_background(updater.check, done_checking)
+
+    def in_background(self, work, then):
+        """Runs work off the window thread, then calls then(result, error) back on it."""
+        box = []
+
+        def run():
+            try:
+                box.append((work(), None))
+            except Exception as error:
+                box.append((None, error))
+
+        def poll():
+            if box:
+                then(*box[0])
+            else:
+                self.root.after(100, poll)
+
+        threading.Thread(target=run, daemon=True).start()
+        poll()
 
 
 def screenshots(folder):

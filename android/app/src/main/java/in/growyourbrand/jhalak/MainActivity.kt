@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -43,14 +44,31 @@ class MainActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { waitedTooLong = true; render() }
 
+    private val displays = object : DisplayManager.DisplayListener {
+        @Suppress("DEPRECATION")
+        override fun onDisplayChanged(id: Int) { service?.rotate(windowManager.defaultDisplay.rotation) }
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+    }
+
     private val binding = object : ServiceConnection {
+        @Suppress("DEPRECATION")
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val found = (binder as CameraService.Local).service
             service = found
             found.onChange = { render() }
             found.show(findViewById<PreviewView>(R.id.preview).surfaceProvider)
             val code = prefs().getString("laptop", null)
-            if (!found.running && code != null) connect(code) else render()
+            found.rotate(windowManager.defaultDisplay.rotation)
+            if (!found.running && code != null && found.link != Link.REFUSED) {
+                connect(code)
+            } else {
+                if (found.running && found.link != Link.LIVE) {
+                    main.removeCallbacks(giveUp)
+                    main.postDelayed(giveUp, 7000)
+                }
+                render()
+            }
         }
         override fun onServiceDisconnected(name: ComponentName) { service = null }
     }
@@ -120,14 +138,17 @@ class MainActivity : AppCompatActivity() {
     private val toggles = listOf(R.id.torch to "torch", R.id.mirror to "mirror", R.id.framing to "framing",
         R.id.brb to "brb", R.id.overlay to "overlay")
 
+    @Suppress("DEPRECATION")
     override fun onStart() {
         super.onStart()
         bindService(Intent(this, CameraService::class.java), binding, BIND_AUTO_CREATE)
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displays, main)
     }
 
     override fun onStop() {
         dialog?.dismiss()
         main.removeCallbacks(giveUp)
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displays)
         service?.onChange = null
         service?.show(null)
         unbindService(binding) // the service itself keeps the camera going

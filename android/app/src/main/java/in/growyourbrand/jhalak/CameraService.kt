@@ -64,6 +64,7 @@ class CameraService : LifecycleService() {
     private var preview: Preview? = null
     private var surface: Preview.SurfaceProvider? = null
     private var turn = Surface.ROTATION_0
+    private var screenTurn = Surface.ROTATION_0
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
     private lateinit var sensor: OrientationEventListener
@@ -103,6 +104,10 @@ class CameraService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         val laptop = intent?.getStringExtra("laptop")?.let { Laptop.parse(it) }
+        if (intent?.action == STOP) {
+            // End means end: forget the laptop so opening the app does not switch the camera back on.
+            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().remove("laptop").apply()
+        }
         if (intent?.action == STOP || laptop == null) {
             end()
             return START_NOT_STICKY
@@ -134,7 +139,7 @@ class CameraService : LifecycleService() {
         link = Link.LOST
         askOverlay = true
         if (wake == null) {
-            wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jhalak:live").apply { acquire(4 * 60 * 60 * 1000L) }
+            wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jhalak:live").apply { setReferenceCounted(false); acquire() }
             wifi = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "jhalak:live").apply { acquire() }
         }
@@ -148,7 +153,14 @@ class CameraService : LifecycleService() {
         onChange?.invoke()
     }
 
+    /** Rotation of the screen, so the preview stays upright. */
+    fun rotate(rotation: Int) {
+        screenTurn = rotation
+        preview?.targetRotation = rotation
+    }
+
     private fun linked(now: Link) {
+        if (now == Link.REFUSED) end() // release the camera and locks
         link = now
         onChange?.invoke()
     }
@@ -189,7 +201,7 @@ class CameraService : LifecycleService() {
         future.addListener({
             if (sender == null) return@addListener
             val provider = future.get()
-            val view = Preview.Builder().build()
+            val view = Preview.Builder().setTargetRotation(screenTurn).build()
             view.setSurfaceProvider(surface)
             val size = ResolutionSelector.Builder()
                 .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
